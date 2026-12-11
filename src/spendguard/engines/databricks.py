@@ -136,12 +136,27 @@ class DatabricksEngine(Engine):
             conn.close()
 
     def fetch_actual_cost(self, query_id: str) -> ActualCost:
-        """Reconcile via system.billing.usage for the statement.
+        """Allocate the warehouse's billed cost to one statement.
 
-        TODO (live): query system.billing.usage joined to system.query.history
-        on statement_id for usage_quantity (DBUs) in the window after
-        execution, then convert with pricing.databricks at the workspace's real
-        $/DBU. Needs a live workspace to validate the join keys.
+        Databricks has no statement-level billing: system.billing.usage carries
+        no statement or query ID, and a SQL warehouse is billed for the time it
+        is up, idle time included. The figure returned here is therefore an
+        ALLOCATION of the warehouse's cost, never an invoice line.
+
+        Approach (see docs/DATABRICKS_RECONCILIATION.md for the SQL and limits):
+
+        1. Cost per warehouse per hour from system.billing.usage
+           (usage_metadata.warehouse_id, usage_quantity in DBUs), priced with
+           system.billing.list_prices (pricing.default, list USD).
+        2. Statements from system.query.history with compute.type = 'WAREHOUSE',
+           joined on compute.warehouse_id and the start hour.
+        3. Split the hour's cost between those statements, weighted by
+           total_task_duration_ms.
+
+        Billing records can lag by about 12 hours, so reconcile data older than
+        a day. List price ignores negotiated discounts.
+
+        TODO (live): implement and validate the query against a live workspace.
         """
         raise NotImplementedError(
             "fetch_actual_cost for Databricks needs a live workspace to validate "
