@@ -66,3 +66,25 @@ def test_databricks_minimum_one_minute_billing():
     thirty_s = dbx.runtime_cost_usd("SMALL", 0.5)
     one_min = dbx.runtime_cost_usd("SMALL", 1.0)
     assert thirty_s == pytest.approx(one_min) == pytest.approx(1.0 / 60 * 0.40)
+
+
+@pytest.mark.parametrize("size", ["", "unknown", "  invalid  "])
+def test_databricks_unknown_sizes_raise(size):
+    with pytest.raises(ValueError, match="Unknown Databricks warehouse size"):
+        dbx.dbu_per_hour(size)
+
+
+@pytest.mark.parametrize("minutes", [0, 0.01, 0.5, 1])
+def test_databricks_minimum_billing_boundary(minutes):
+    assert dbx.runtime_cost_usd("SMALL", minutes) == pytest.approx(0.40 / 60)
+
+
+@pytest.mark.parametrize(
+    ("tier", "expected_dbu"),
+    [("standard", 2), ("premium", 3), ("enterprise", 4)],
+)
+def test_databricks_tier_multipliers_apply_to_runtime_cost(tier, expected_dbu):
+    assert dbx.dbu_per_hour(" medium ", tier=tier) == pytest.approx(expected_dbu)
+    assert dbx.runtime_cost_usd("MEDIUM", 60, tier=tier) == pytest.approx(
+        expected_dbu * 0.40
+    )
