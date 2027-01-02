@@ -11,9 +11,12 @@ Override it for your contract; the engine exposes it as a setting.
 
 USD_PER_CREDIT = 2.0
 
-#: Credits consumed per *hour* a warehouse runs, by t-shirt size.
+#: Credits consumed per *hour* a warehouse runs, by t-shirt size (Standard / Gen1).
 #: Keys are normalized the same way credits_per_second() normalizes input,
 #: so "X-Small", "xsmall" and "XSMALL" all match.
+# Verified against Snowflake's official Virtual Warehouse Credit Usage docs:
+# https://docs.snowflake.com/en/user-guide/cost-understanding-compute
+# Verified on: 2027-01-02 (all Standard/Gen1 sizes 1..512 credits/hr match).
 CREDITS_PER_HOUR: dict[str, float] = {
     "XSMALL": 1,
     "SMALL": 2,
