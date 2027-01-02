@@ -18,6 +18,19 @@ stdio server and connect Claude Code, Claude Desktop, Cursor, or VS Code
 Copilot. See the [sample configuration](examples/.mcp.json.example) for
 warehouse environment variable names.
 
+Alternatively, run the published PyPI package with `uvx` (install
+[uv](https://docs.astral.sh/uv/) first):
+
+```sh
+uvx --from spendguard-mcp --with "mcp<2" spendguard
+```
+
+The distribution is named `spendguard-mcp`, but its executable is
+`spendguard`. The explicit `mcp<2` constraint keeps the currently
+published package compatible with the FastMCP API used by this release.
+The [sample client configuration](examples/.mcp.json.example) shows the
+matching `uvx` arguments.
+
 First verify the connection using `describe_engine_capabilities`. The
 guide explains how to add credentials privately before estimating or
 executing SQL.

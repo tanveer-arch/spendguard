@@ -24,13 +24,13 @@ estimates are, and suggests cheaper rewrites when a query blows the budget.
 spendguard is an MCP server, installable with zero config:
 
 ```bash
-uvx spendguard-mcp
+uvx --from spendguard-mcp --with "mcp<2" spendguard
 ```
 
 Add it to the agent's MCP config (Claude Code, Cursor, Copilot, Codex):
 
 ```json
-{ "mcpServers": { "spendguard": { "command": "uvx", "args": ["spendguard-mcp"],
+{ "mcpServers": { "spendguard": { "command": "uvx", "args": ["--from", "spendguard-mcp", "--with", "mcp<2", "spendguard"],
   "env": { "BIGQUERY_PROJECT": "my-project",
             "GOOGLE_APPLICATION_CREDENTIALS": "/path/to/sa.json" } } } }
 ```
