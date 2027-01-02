@@ -1,7 +1,7 @@
 """BigQuery engine — PRECISE estimates via dry run.
 
 The dry run is free and returns the exact bytes the query would scan, so this
-is the only engine whose estimates earn the PRECISE tier. Three BigQuery
+is the only engine whose estimates earn the PRECISE tier. Four BigQuery
 gotchas are handled explicitly because they silently break naive estimators:
 
 1. Row-level security: dry runs against RLS-masked tables report 0 bytes *by
@@ -13,6 +13,8 @@ gotchas are handled explicitly because they silently break naive estimators:
    heuristic; flagged, not priced.
 3. Editions / capacity billing: flat slot pricing means bytes-to-dollars is
    meaningless. For capacity-billed projects we return bytes only, no dollars.
+4. On-demand billing minimum: small dry-run byte estimates can understate
+   billed bytes. Flag the minimum without altering the raw estimate.
 """
 
 from __future__ import annotations
@@ -89,6 +91,14 @@ class BigQueryEngine(Engine):
                 "Query uses remote functions / BigQuery ML remote-model inference: "
                 "separate Cloud Run / Vertex AI billing applies and is NOT "
                 "included in this estimate."
+            )
+
+        # The on-demand billing minimum is 10 MiB (10 MB in BigQuery docs).
+        if estimated_bytes < 10 * 1024**2:
+            caveats.append(
+                "BigQuery's on-demand pricing has a 10 MB minimum per query "
+                "and per referenced table, so billed bytes may exceed the "
+                "dry-run estimate. This minimum does not apply to capacity billing."
             )
 
         # 3. Capacity billing: bytes only, no dollars.

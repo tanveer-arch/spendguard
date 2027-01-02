@@ -57,7 +57,7 @@ Then ask your agent:
 
 ## Proven live
 
-We tested the full governor loop end-to-end on live BigQuery with the public `bigquery-public-data.samples.shakespeare` dataset. The dry-run returned a **PRECISE** estimate of 1,332,943 bytes (≈ $0.000008). The actual billed cost came back ~8× higher (≈ $0.00006) — entirely because BigQuery enforces a 10 MB minimum per query. After reconciliation, the ledger auto-calibrated the BigQuery engine factor from 1.0 → 3.06 in a single query.
+We tested the full governor loop end-to-end on live BigQuery with the public `bigquery-public-data.samples.shakespeare` dataset. The dry-run returned a **PRECISE** estimate of 1,332,943 bytes (≈ $0.000008). The actual billed cost came back ~8× higher (≈ $0.00006) — consistent with BigQuery’s on-demand minimum-billing rules. After reconciliation, the ledger auto-calibrated the BigQuery engine factor from 1.0 → 3.06 in a single query.
 
 ## How it works
 
@@ -84,11 +84,18 @@ We tested the full governor loop end-to-end on live BigQuery with the public `bi
 
 | Engine | Tier | How |
 |---|---|---|
-| BigQuery | **PRECISE** | Free dry run → exact bytes scanned × $6.25/TiB |
+| BigQuery | **PRECISE** | Free dry run → estimated bytes scanned × $6.25/TiB, subject to billing caveats |
 | Snowflake | **UPPER_BOUND** | `EXPLAIN USING JSON` plan → largest byte figure as bound; dollars assume one 60s minimum billing window |
 | Databricks | **HEURISTIC** | No dry-run API exists — warehouse size × plan-shape runtime × $/DBU, then **calibrated against `system.billing.usage` actuals** over time |
 
-Every estimate carries its tier and caveats. BigQuery enforces a **10 MB minimum billing** per query — any scan under 10 MB is billed as 10 MB (the estimate will carry a caveat). BigQuery RLS-masked tables report 0 bytes *by design* — we flag it instead of calling it free. Remote-function / `ML.GENERATE_TEXT` billing is excluded and flagged. Capacity-billed projects get bytes only, no fake dollars.
+Every estimate carries its tier and caveats.
+
+### Known limitations
+
+- **BigQuery on-demand minimum billing:** [Google Cloud pricing](https://cloud.google.com/bigquery/pricing) describes a minimum of 10 MB (10 MiB, or 10,485,760 bytes) per query and per referenced table, plus rounding to the next MB. A dry run below that threshold can understate billable bytes. Spendguard flags such estimates rather than changing their raw bytes or dollar calculation; even larger estimates may differ from billed bytes because of per-table minimums. Cached results and free-tier allowances can reduce actual charges, and this minimum does not apply to capacity billing.
+- BigQuery RLS-masked tables report 0 bytes *by design* — we flag it instead of calling it free.
+- Remote-function / `ML.GENERATE_TEXT` billing is excluded and flagged.
+- Capacity-billed projects get bytes only, no fake dollars.
 
 ## What makes it different
 

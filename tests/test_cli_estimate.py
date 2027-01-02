@@ -121,3 +121,43 @@ def test_unknown_engine_exits_cleanly(tmp_path, monkeypatch, capsys):
         main(["estimate", "redshift", "SELECT 1"])
     assert error.value.code == 2
     assert "Unknown engine 'redshift'" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("nbytes,has_minimum", [
+    (0, True),
+    (10_000_000, True),
+    (10 * 1024**2 - 1, True),
+    (10 * 1024**2, False),
+    (10 * 1024**2 + 1, False),
+])
+def test_minimum_billing_caveat_at_boundary(dry_run, capsys, nbytes, has_minimum):
+    from spendguard.cli import main
+
+    client = dry_run(nbytes)
+    assert main(["estimate", "bigquery", "SELECT * FROM t", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    minimum = [c for c in payload["caveats"] if "10 MB minimum" in c]
+    assert bool(minimum) is has_minimum
+    if has_minimum:
+        assert "on-demand" in minimum[0]
+        assert "per referenced table" in minimum[0]
+    assert payload["estimated_bytes"] == nbytes
+    assert payload["estimated_cost_usd"] == bq_pricing.bytes_to_usd(nbytes)
+    assert payload["accuracy_tier"] == "PRECISE"
+    assert len(client.calls) == 1
+    assert client.calls[0][1].dry_run is True
+
+
+def test_minimum_billing_caveat_with_capacity_is_qualified(dry_run, capsys):
+    from spendguard.cli import main
+
+    dry_run(1024)
+    assert main([
+        "estimate", "bigquery", "SELECT ML.GENERATE_TEXT(x)",
+        "--warehouse", "editions", "--json",
+    ]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["estimated_cost_usd"] is None
+    assert any("10 MB minimum" in c and "on-demand" in c for c in payload["caveats"])
+    assert any("remote functions" in c for c in payload["caveats"])
+    assert any("capacity (Editions) billing" in c for c in payload["caveats"])
