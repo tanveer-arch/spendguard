@@ -24,6 +24,24 @@ def test_bigquery_negative_raises():
         bq.bytes_to_usd(-1)
 
 
+def test_snowflake_credits_per_second_all_standard_sizes():
+    expected_per_hour = {
+        "XSMALL": 1,
+        "SMALL": 2,
+        "MEDIUM": 4,
+        "LARGE": 8,
+        "XLARGE": 16,
+        "2XLARGE": 32,
+        "3XLARGE": 64,
+        "4XLARGE": 128,
+        "5XLARGE": 256,
+        "6XLARGE": 512,
+    }
+    assert set(sf.CREDITS_PER_HOUR) == set(expected_per_hour)
+    for size, per_hour in expected_per_hour.items():
+        assert sf.credits_per_second(size) == pytest.approx(per_hour / 3600.0)
+
+
 def test_snowflake_credits_per_second_spot_checks():
     assert sf.credits_per_second("XSMALL") == pytest.approx(1 / 3600)
     assert sf.credits_per_second("X-Small") == pytest.approx(1 / 3600)
