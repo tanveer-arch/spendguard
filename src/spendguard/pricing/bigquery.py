@@ -10,6 +10,9 @@ estimates are meaningless there: the BigQuery engine returns bytes only
 for capacity-billed projects.
 """
 
+# Verified against Google Cloud BigQuery on-demand pricing (US multi-region):
+# https://cloud.google.com/bigquery/pricing
+# Verified on: 2027-01-02 ($6.25 per TiB scanned; 1 TiB/month free tier, 10 MB min).
 USD_PER_TIB = 6.25
 BYTES_PER_TIB = 2**40
 

@@ -65,6 +65,25 @@ def test_snowflake_runtime_cost_one_hour_xsmall():
     assert sf.runtime_cost_usd("XSMALL", 3600) == pytest.approx(2.0)
 
 
+def test_databricks_dbu_per_hour_all_sizes():
+    expected_per_hour = {
+        "2X-SMALL": 0.25,
+        "X-SMALL": 0.5,
+        "SMALL": 1.0,
+        "MEDIUM": 2.0,
+        "LARGE": 4.0,
+        "X-LARGE": 8.0,
+        "2X-LARGE": 16.0,
+        "3X-LARGE": 32.0,
+        "4X-LARGE": 64.0,
+    }
+    assert set(dbx.DBU_PER_HOUR) == set(expected_per_hour)
+    for size, base_rate in expected_per_hour.items():
+        assert dbx.dbu_per_hour(size, tier="standard") == pytest.approx(base_rate)
+        assert dbx.dbu_per_hour(size, tier="premium") == pytest.approx(base_rate * 1.5)
+        assert dbx.dbu_per_hour(size, tier="enterprise") == pytest.approx(base_rate * 2.0)
+
+
 def test_databricks_dbu_per_hour_spot_checks():
     assert dbx.dbu_per_hour("X-Small") == pytest.approx(0.5)
     assert dbx.dbu_per_hour("SMALL") == pytest.approx(1.0)
