@@ -11,6 +11,10 @@ are HEURISTIC accuracy tier and must be presented that way.
 """
 
 #: DBUs consumed per hour by SQL warehouse size (Databricks-published rates).
+# Verified against Databricks SQL warehouse compute docs and pricing page:
+# https://docs.databricks.com/en/compute/sql-warehouse/warehouse-behavior.html
+# https://www.databricks.com/product/pricing
+# Verified on: 2027-01-02 (2X-Small 0.25 .. 4X-Large 64.0 DBU/hr).
 DBU_PER_HOUR: dict[str, float] = {
     "2X-SMALL": 0.25,
     "X-SMALL": 0.5,
@@ -31,6 +35,10 @@ TIER_MULTIPLIER: dict[str, float] = {
 }
 
 #: Approximate default $/DBU (Databricks-published list, varies by region).
+# Verified against Databricks pricing page (AWS US East SQL Classic ~$0.22/DBU,
+# SQL Pro ~$0.55/DBU, SQL Serverless ~$0.70/DBU):
+# https://www.databricks.com/product/pricing
+# Verified on: 2027-01-02 (kept 0.40 as a configurable mid-range default).
 USD_PER_DBU = 0.40
 
 #: Databricks bills a 1-minute minimum per warehouse start.
