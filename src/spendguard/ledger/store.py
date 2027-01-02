@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -204,6 +204,25 @@ def spend_summary(period_days: int = 1) -> dict:
         out[engine]["pending_estimated_usd"] = round(est_usd or 0.0, 4)
     out["_totals"] = {"actual_usd": round(total_usd, 4), "period_days": period_days}
     return out
+
+
+EXPORT_FIELDS = ("estimate_id", "engine", "estimated_usd", "actual_usd", "timestamp")
+
+
+def export_rows() -> list[tuple]:
+    """Read-only ledger rows for export; unknown costs stay None, never 0.
+
+    Selects only public display fields: no SQL text, no sql_hash, no query IDs.
+    """
+    ledger = db_path().resolve()
+    if not ledger.exists():
+        return []
+    with closing(sqlite3.connect(ledger.as_uri() + "?mode=ro", uri=True)) as conn:
+        return conn.execute(
+            "SELECT e.id, e.engine, e.estimated_cost_usd, a.billed_cost_usd,"
+            " COALESCE(a.ts, e.ts) FROM estimates e"
+            " LEFT JOIN actuals a ON a.estimate_id=e.id ORDER BY e.id, a.id"
+        ).fetchall()
 
 
 def recent_estimate_costs(engine: str, limit: int = 50) -> list[float]:

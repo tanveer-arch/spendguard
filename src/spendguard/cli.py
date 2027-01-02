@@ -12,28 +12,26 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
-from spendguard.ledger.store import db_path
+from spendguard.ledger.store import EXPORT_FIELDS, db_path, export_rows
 
-FIELDS = ["estimate_id", "engine", "estimated_usd", "actual_usd", "timestamp"]
+FIELDS = list(EXPORT_FIELDS)
+JSON_SCHEMA_VERSION = 1
 
 
-def export_csv(destination: Path) -> None:
-    """Export each actual (or a pending estimate) without modifying the ledger."""
+def _check_destination(destination: Path, label: str) -> None:
     ledger = db_path().resolve()
     if destination.resolve() in {
         ledger,
         Path(str(ledger) + "-wal"),
         Path(str(ledger) + "-shm"),
     }:
-        raise ValueError("CSV destination must not overwrite the ledger")
-    rows = []
-    if ledger.exists():
-        with closing(sqlite3.connect(ledger.as_uri() + "?mode=ro", uri=True)) as conn:
-            rows = conn.execute(
-                "SELECT e.id, e.engine, e.estimated_cost_usd, a.billed_cost_usd,"
-                " COALESCE(a.ts, e.ts) FROM estimates e"
-                " LEFT JOIN actuals a ON a.estimate_id=e.id ORDER BY e.id, a.id"
-            ).fetchall()
+        raise ValueError(f"{label} destination must not overwrite the ledger")
+
+
+def export_csv(destination: Path) -> None:
+    """Export each actual (or a pending estimate) without modifying the ledger."""
+    _check_destination(destination, "CSV")
+    rows = export_rows()
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -58,6 +56,33 @@ def export_csv(destination: Path) -> None:
                         for cell in row
                     ]
                 )
+        os.replace(temporary, destination)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def export_json(destination: Path) -> None:
+    """Export the same ledger rows as a stable JSON document; unknown values stay null."""
+    _check_destination(destination, "JSON")
+    rows = export_rows()
+    payload = {
+        "schema_version": JSON_SCHEMA_VERSION,
+        "fields": FIELDS,
+        "rows": [dict(zip(FIELDS, row)) for row in rows],
+    }
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=destination.parent,
+            prefix=".spendguard-export-",
+            delete=False,
+        ) as stream:
+            temporary = Path(stream.name)
+            json.dump(payload, stream, indent=2, sort_keys=True, ensure_ascii=False)
+            stream.write("\n")
         os.replace(temporary, destination)
     finally:
         if temporary is not None:
@@ -94,7 +119,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="spendguard")
     subparsers = parser.add_subparsers(dest="command", required=True)
     export = subparsers.add_parser("export", help="Export the local ledger")
-    export.add_argument("--csv", type=Path, required=True, help="Destination CSV file")
+    export.add_argument("--csv", type=Path, required=True, help="Destination export file")
+    export.add_argument(
+        "--format", choices=("csv", "json"), default="csv", help="Output format (default: csv)"
+    )
     estimate = subparsers.add_parser(
         "estimate", help="Pre-flight cost estimate (never executes the query)"
     )
@@ -118,7 +146,10 @@ def main(argv: list[str] | None = None) -> int:
             print(format_estimate(payload))
         return 0
     try:
-        export_csv(options.csv)
+        if options.format == "json":
+            export_json(options.csv)
+        else:
+            export_csv(options.csv)
     except (OSError, sqlite3.Error, ValueError) as exc:
         parser.error(str(exc))
     return 0

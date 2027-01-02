@@ -104,3 +104,84 @@ def test_default_transport_is_preserved(monkeypatch):
     assert main([]) == 0
     assert main(["serve"]) == 0
     assert server.main.call_count == 2
+
+
+def test_json_export_schema_nulls_and_privacy(tmp_path, monkeypatch):
+    import json
+
+    from spendguard.cli import JSON_SCHEMA_VERSION, main
+
+    monkeypatch.setenv("SPENDGUARD_HOME", str(tmp_path / "state"))
+    first = store.record_estimate(
+        Estimate(
+            engine="bigquery",
+            accuracy_tier=AccuracyTier.PRECISE,
+            estimated_bytes=1024,
+            estimated_cost_usd=1.25,
+            sql_hash="synthetic",
+        )
+    )
+    pending = store.record_estimate(
+        Estimate(
+            engine="snowflake",
+            accuracy_tier=AccuracyTier.UPPER_BOUND,
+            estimated_bytes=None,
+            estimated_cost_usd=None,
+            sql_hash="synthetic",
+        )
+    )
+    store.record_actual(first, "one", None, 0.0)
+    store.record_actual(first, "two", None, 2.5)
+    target = tmp_path / "spend.json"
+    assert main(["export", "--csv", str(target), "--format", "json"]) == 0
+    payload = json.loads(target.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == JSON_SCHEMA_VERSION
+    assert payload["fields"] == [
+        "estimate_id",
+        "engine",
+        "estimated_usd",
+        "actual_usd",
+        "timestamp",
+    ]
+    rows = payload["rows"]
+    assert [row["estimate_id"] for row in rows] == [first, first, pending]
+    assert [row["actual_usd"] for row in rows] == [0.0, 2.5, None]
+    assert rows[-1]["estimated_usd"] is None
+    assert all(row["timestamp"] for row in rows)
+    raw = target.read_text(encoding="utf-8")
+    for forbidden in ("SELECT", "synthetic", "sql_hash", "query_id"):
+        assert forbidden not in raw
+
+
+def test_json_export_empty_ledger_and_invalid_ledger(tmp_path, monkeypatch):
+    import json
+
+    from spendguard.cli import main
+
+    monkeypatch.setenv("SPENDGUARD_HOME", str(tmp_path / "absent"))
+    target = tmp_path / "empty.json"
+    assert main(["export", "--csv", str(target), "--format", "json"]) == 0
+    payload = json.loads(target.read_text(encoding="utf-8"))
+    assert payload["rows"] == []
+    assert not (tmp_path / "absent").exists()
+
+    monkeypatch.setenv("SPENDGUARD_HOME", str(tmp_path))
+    store.db_path().write_bytes(b"not SQLite")
+    target.write_text("preserve me")
+    with pytest.raises(SystemExit) as error:
+        main(["export", "--csv", str(target), "--format", "json"])
+    assert error.value.code == 2
+    assert target.read_text() == "preserve me"
+    assert not list(tmp_path.glob(".spendguard-export-*"))
+
+
+def test_json_export_cannot_overwrite_ledger(tmp_path, monkeypatch):
+    from spendguard.cli import main
+
+    monkeypatch.setenv("SPENDGUARD_HOME", str(tmp_path))
+    store.calibration_factor("bigquery")
+    before = store.db_path().read_bytes()
+    with pytest.raises(SystemExit) as error:
+        main(["export", "--csv", str(store.db_path()), "--format", "json"])
+    assert error.value.code == 2
+    assert store.db_path().read_bytes() == before
