@@ -44,6 +44,34 @@ Keep any existing server entries in the configuration; merge only the
 `spendguard` entry into the appropriate top-level object. JSON does not
 allow trailing commas.
 
+## Alternative: run the published package with uvx
+
+Install [uv](https://docs.astral.sh/uv/) and use this command to launch the
+published package in an isolated environment:
+
+```sh
+uvx --from spendguard-mcp --with "mcp<2" spendguard
+```
+
+The PyPI distribution is `spendguard-mcp`, while the console script is
+`spendguard`. Keep `--with "mcp<2"` for the currently published package:
+its metadata allows MCP SDK 2.x, but this server currently uses the SDK 1.x
+FastMCP API. The repository dependency is also capped at `mcp<2` so the
+same compatibility rule applies to the next package release.
+
+For an MCP client using stdio, configure `uvx` as the command and pass
+these arguments:
+
+```json
+{
+  "mcpServers": {
+    "spendguard": {
+      "command": "uvx",
+      "args": ["--from", "spendguard-mcp", "--with", "mcp<2", "spendguard"]
+    }
+  }
+}
+```
 ## 2. Choose one client
 
 ### Claude Code
