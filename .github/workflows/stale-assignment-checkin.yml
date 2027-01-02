@@ -1,0 +1,132 @@
+name: Stale assignment check-in
+
+on:
+  schedule:
+    - cron: '30 5 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  issues: write
+
+jobs:
+  unassign-stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const CHECKIN_DAYS = 5;
+            const UNASSIGN_AFTER_CHECKIN_DAYS = 7;
+            const MAINTAINER = 'tanveer-arch';
+            const CHECKIN_MARKER = '<!-- stale-assignment-checkin -->';
+            const now = new Date();
+            const msPerDay = 1000 * 60 * 60 * 24;
+
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100,
+            });
+
+            for (const issue of issues) {
+              if (issue.pull_request) continue;
+
+              const assignees = issue.assignees.map(a => a.login);
+              if (assignees.length === 0) continue;
+              if (assignees.includes(MAINTAINER)) continue;
+
+              const timeline = await github.paginate(
+                github.rest.issues.listEventsForTimeline,
+                {
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  per_page: 100,
+                }
+              );
+
+              const openLinkedPrs = timeline.filter(
+                e =>
+                  e.event === 'cross-referenced' &&
+                  e.source &&
+                  e.source.type === 'issue' &&
+                  e.source.issue &&
+                  e.source.issue.pull_request &&
+                  e.source.issue.state === 'open'
+              );
+              if (openLinkedPrs.length > 0) continue;
+
+              const assignedEvents = timeline.filter(e => e.event === 'assigned');
+              if (assignedEvents.length === 0) continue;
+              const lastAssigned = new Date(
+                assignedEvents[assignedEvents.length - 1].created_at
+              );
+
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                per_page: 100,
+              });
+
+              const checkinComments = comments.filter(
+                c =>
+                  new Date(c.created_at) >= lastAssigned &&
+                  ((c.body || '').includes(CHECKIN_MARKER) ||
+                    (c.body || '').includes('just checking in kindly'))
+              );
+
+              const lastActivity = new Date(
+                Math.max(lastAssigned.getTime(), new Date(issue.updated_at).getTime())
+              );
+
+              if (checkinComments.length === 0) {
+                const inactiveDays = (now - lastActivity) / msPerDay;
+                if (inactiveDays < CHECKIN_DAYS) continue;
+
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  body:
+                    `${CHECKIN_MARKER}\n` +
+                    `Hi ${assignees.map(a => '@' + a).join(' ')} — just checking in kindly on #${issue.number}! ` +
+                    `Are you still working on it or do you need any help? If there's no update in ${UNASSIGN_AFTER_CHECKIN_DAYS} days, we'll reopen it for other contributors.`,
+                });
+                core.info(`Posted 5-day check-in on #${issue.number}.`);
+                continue;
+              }
+
+              const lastCheckin = new Date(
+                checkinComments[checkinComments.length - 1].created_at
+              );
+              const daysSinceCheckin = (now - lastCheckin) / msPerDay;
+              const contributorActivityAfterCheckin = comments.some(
+                c =>
+                  new Date(c.created_at) > lastCheckin &&
+                  c.user &&
+                  c.user.type !== 'Bot' &&
+                  assignees.includes(c.user.login)
+              );
+              if (contributorActivityAfterCheckin || daysSinceCheckin < UNASSIGN_AFTER_CHECKIN_DAYS) {
+                continue;
+              }
+
+              await github.rest.issues.removeAssignees({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                assignees,
+              });
+
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body:
+                  `Hi ${assignees.map(a => '@' + a).join(' ')} — unassigning #${issue.number} due to inactivity after our check-in. ` +
+                  `No hard feelings at all! If you'd like to pick it up again later, please share a brief updated plan here and we'll be happy to re-assign.`,
+              });
+              core.info(`Unassigned stale #${issue.number} (${assignees.join(', ')}).`);
+            }

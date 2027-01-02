@@ -1,0 +1,62 @@
+name: PR label inheritance
+
+on:
+  pull_request_target:
+    types: [opened, edited]
+
+permissions:
+  pull-requests: write
+  issues: write
+
+jobs:
+  inherit-labels:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const body = `${pr.title || ''}\n${pr.body || ''}`;
+
+            const linked = [...body.matchAll(/(?:fixe?s?|close?s?|resolve?s?)\s+#(\d+)/gi)].map(
+              m => parseInt(m[1], 10)
+            );
+            if (linked.length === 0) {
+              core.info('PR links no issue — nothing to inherit.');
+              return;
+            }
+
+            const toAdd = new Set();
+            for (const issueNumber of [...new Set(linked)]) {
+              const issue = await github.rest.issues.get({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber,
+              });
+              for (const label of issue.data.labels) {
+                const name = typeof label === 'string' ? label : label.name;
+                if (name === 'swoc' || /^level [123]$/.test(name)) {
+                  toAdd.add(name);
+                }
+              }
+            }
+
+            const levels = [...toAdd].filter(l => l.startsWith('level '));
+            if (levels.length > 1) {
+              levels.slice(1).forEach(l => toAdd.delete(l));
+            }
+
+            const existing = pr.labels.map(l => l.name);
+            const missing = [...toAdd].filter(l => !existing.includes(l));
+            if (missing.length === 0) {
+              core.info('PR already has the inherited labels.');
+              return;
+            }
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.number,
+              labels: missing,
+            });
+            core.info(`Added ${missing.join(', ')} to #${pr.number} (from issue(s) ${linked.join(', ')}).`);

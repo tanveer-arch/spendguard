@@ -1,0 +1,76 @@
+name: Welcome first-time contributor
+
+on:
+  issues:
+    types: [opened]
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  welcome:
+    if: ${{ github.event.sender.type != 'Bot' && github.event.sender.login != 'tanveer-arch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const sender = context.payload.sender.login;
+            const isPr = Boolean(context.payload.pull_request);
+            const itemNumber = isPr
+              ? context.payload.pull_request.number
+              : context.payload.issue.number;
+
+            const [priorIssues, priorPrs] = await Promise.all([
+              github.rest.issues.listForRepo({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                creator: sender,
+                state: 'all',
+                per_page: 5,
+              }),
+              github.rest.search.issuesAndPullRequests({
+                q: `repo:${context.repo.owner}/${context.repo.repo} author:${sender} is:pr`,
+                per_page: 5,
+              }),
+            ]);
+
+            const issueCount = priorIssues.data.filter(i => !i.pull_request).length;
+            const prCount = priorPrs.data.total_count;
+            const totalContributions = isPr ? prCount : issueCount + prCount;
+            if (totalContributions > 1) {
+              core.info(`@${sender} is a returning contributor — skipping welcome.`);
+              return;
+            }
+
+            const marker = '<!-- welcome-first-contributor -->';
+            const existing = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: itemNumber,
+              per_page: 50,
+            });
+            if (existing.data.some(c => (c.body || '').includes(marker))) {
+              return;
+            }
+
+            const body = [
+              marker,
+              `Welcome to **spendguard**, @${sender}! Thank you for your first ${isPr ? 'pull request' : 'issue'} here.`,
+              '',
+              'A few quick guidelines to help you get started smoothly:',
+              '- **One assigned issue at a time:** contributors hold at most one active assigned issue so everyone gets a fair chance.',
+              '- **Full plan required to claim:** before starting work on an issue, comment with your brief technical plan (files to change, approach, and tests). Bare "assign me" comments are not assigned.',
+              '- **Labels:** `swoc` tracks Social Winter of Code tasks alongside difficulty (`level 1` small/docs, `level 2` bugfix/tests/feature, `level 3` major feature/design).',
+              '- **Contributing guide:** please read [CONTRIBUTING.md](https://github.com/tanveer-arch/spendguard/blob/main/CONTRIBUTING.md) before making changes.',
+            ].join('\n');
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: itemNumber,
+              body,
+            });
