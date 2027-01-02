@@ -1,0 +1,15 @@
+{
+  "GlobalStats": {
+    "partitionsTotal": 0,
+    "partitionsAssigned": 0
+  },
+  "Operations": [
+    [
+      {
+        "id": 0,
+        "operation": "Result",
+        "expressions": ["1"]
+      }
+    ]
+  ]
+}

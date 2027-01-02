@@ -1,0 +1,29 @@
+{
+  "GlobalStats": {
+    "partitionsTotal": 120,
+    "partitionsAssigned": 45,
+    "bytesAssigned": 5368709120
+  },
+  "Operations": [
+    [
+      {
+        "id": 0,
+        "operation": "Result",
+        "expressions": ["COUNT(*)"]
+      },
+      {
+        "id": 1,
+        "operation": "Aggregate",
+        "parentOperators": [0],
+        "outputBytes": 1024
+      },
+      {
+        "id": 2,
+        "operation": "TableScan",
+        "parentOperators": [1],
+        "objects": ["ANALYTICS.PUBLIC.EVENTS"],
+        "bytes": 2147483648
+      }
+    ]
+  ]
+}

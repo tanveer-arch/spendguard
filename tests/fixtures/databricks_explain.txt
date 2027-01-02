@@ -1,0 +1,10 @@
+== Physical Plan ==
+AdaptiveSparkPlan isFinalPlan=false
++- HashAggregate(keys=[user_id#10], functions=[count(1)])
+   +- Exchange hashpartitioning(user_id#10, 200), ENSURE_REQUIREMENTS
+      +- Sort [user_id#10 ASC NULLS FIRST], false, 0
+         +- Project [user_id#10]
+            +- BroadcastHashJoin [user_id#10], [id#20], Inner, BuildRight
+               :- FileScan parquet main.default.events[user_id#10]
+               +- BroadcastExchange HashedRelationBroadcastMode(List(input[0, bigint, false]))
+                  +- FileScan parquet main.default.users[id#20]
